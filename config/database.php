@@ -1,0 +1,20 @@
+<?php
+$host = "db";
+$dbname = "mediatheque";
+$username = "root";
+$password = getenv("MYSQL_ROOT_PASSWORD");
+
+$dsn = "mysql:host=" . $host . ";dbname=" . $dbname . ";charset=utf8mb4";
+
+$options = [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+];
+
+
+try{
+    $pdo = new PDO($dsn, $username, $password, $options);
+
+}catch(PDOException $e){
+    error_log($e->getMessage());
+    echo("Une erreur est survenue lors de la connexion à la base de données.");
+}
