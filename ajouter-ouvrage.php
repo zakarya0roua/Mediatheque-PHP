@@ -20,92 +20,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titre = trim($_POST['titre'] ?? '');
     $auteur = trim($_POST['auteur'] ?? '');
     $isbn = trim($_POST['isbn'] ?? '');
-    $anneePub = trim($_POST['annee_publication'] ?? '');
-    
-    $nombre = filter_var(
-        $_POST['nombre_exemplaires'],
-        FILTER_VALIDATE_INT
-    );
+    $annee = trim($_POST['annee_publication'] ?? '');
+    $nombre = trim($_POST['nombre_exemplaires'] ?? '');
     $catego = $_POST['categories'] ?? [];
 
-
-
+    // Validation
     if ($titre === '' || $auteur === '' || $isbn === '') {
-        $erreur = "Veuillez remplir tous les champs obligatoires.";
-    } elseif ($nombre === false || $nombre < 1) {
-        $erreur = "Le nombre d'exemplaires doit être supérieur à 0.";
-    }
-
-    $annee = null;
-
-    if ($erreur === "" && $anneePub !== "") {
-        $annee = filter_var($anneePub, FILTER_VALIDATE_INT);
-        if ($annee === false) {
-            $erreur = "L'année doit être un nombre entier.";
-        } elseif ($annee < 500 || $annee > 2026) {
-            $erreur = "L'année doit être comprise entre 500 et 2026.";
-        }
-    }
-
-    if (empty($catego) && $erreur === "") {
-        $erreur = "Veuillez sélectionner au moins une catégorie";
-    } elseif ($erreur === "") {
-        $categoriesValides = [];
-        foreach ($catego as $categorieId) {
-
-            $categorieId = filter_var($categorieId, FILTER_VALIDATE_INT);
-
-
-            if ($categorieId === false) {
-                $erreur = "L'identifiant de la catégorie est invalide.";
-                break;
-            } elseif (!in_array($categorieId, array_column($categories, 'id'))) {
-                $erreur = "Une catégorie sélectionnée est invalide.";
-                break;
-            }
-            $categoriesValides[] = $categorieId;
-        }
+        $erreur = "Veuillez remplir les champs obligatoires.";
+    } elseif (!is_array($catego) || empty($catego)) {
+        $erreur = "Veuillez choisir au moins une catégorie.";
+    } elseif ($annee !== '' && (!filter_var($annee, FILTER_VALIDATE_INT) || $annee < 500 || $annee > 2026)) {
+        $erreur = "Année de publication invalide.";
+    } elseif (!filter_var($nombre, FILTER_VALIDATE_INT) || $nombre < 1) {
+        $erreur = "Nombre d'exemplaires invalide.";
     }
 
     if ($erreur === "") {
         try {
             $pdo->beginTransaction();
 
-            $stmt = $pdo->prepare('INSERT INTO ouvrages (titre, auteur, isbn, annee_publication, nombre_exemplaires)
-                VALUES (:titre, :auteur, :isbn, :annee, :nombre);
-            ');
+            $stmt = $pdo->prepare(
+                'INSERT INTO ouvrages (titre, auteur, isbn, annee_publication, nombre_exemplaires)
+                 VALUES (:titre, :auteur, :isbn, :annee, :nombre)'
+            );
+
             $stmt->execute([
                 ':titre' => $titre,
                 ':auteur' => $auteur,
                 ':isbn' => $isbn,
-                ':annee' => $annee,
+                ':annee' => $annee === '' ? null : $annee,
                 ':nombre' => $nombre
             ]);
+
             $ouvrageId = $pdo->lastInsertId();
 
-            foreach ($categoriesValides as $categorie) {
-                $dd = $pdo->prepare('INSERT INTO ouvrage_categories(ouvrage_id, categorie_id) 
-                        VALUES (:ouvrage_id, :categorie_id);
-                ');
-                $dd->execute([
+            $stmtCategorie = $pdo->prepare(
+                'INSERT INTO ouvrage_categories (ouvrage_id, categorie_id)
+                 VALUES (:ouvrage_id, :categorie_id)'
+            );
+
+            foreach ($catego as $categorieId) {
+                $stmtCategorie->execute([
                     ':ouvrage_id' => $ouvrageId,
-                    ':categorie_id' => $categorie
+                    ':categorie_id' => $categorieId
                 ]);
             }
+
             $pdo->commit();
-            $success = "L'ouvrage a été ajouté avec succès.";
+            $success = "Ouvrage ajouté avec succès.";
+
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            $erreur = "Une erreur est survenue lors de l'ajout de l'ouvrage.";
+            $erreur = "Erreur lors de l'ajout de l'ouvrage.";
         }
     }
 }
-
-
-
-
 ?>
 
 <!DOCTYPE html>
@@ -115,75 +86,149 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="https://cdn.tailwindcss.com"></script>
-    <title>Ajouter un ouvrage</title>
+    <title>Ajouter un ouvrage - Médiathèque</title>
 </head>
 
-<body class="min-h-screen bg-gray-100 p-6">
-    <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-md">
-        <h1 class="text-2xl font-bold text-gray-800 mb-6">
-            Ajouter un ouvrage
-        </h1>
-        <form action="" method="POST" class="space-y-5">
+<body class="min-h-screen bg-slate-50">
+    <main class="max-w-3xl mx-auto px-4 py-10">
+        <header class="flex items-center justify-between mb-8">
             <div>
-                <label class="block mb-2 font-medium">Titre</label>
-                <input type="text" name="titre" required
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-            <div>
-                <label class="block mb-2 font-medium">Auteur</label>
-                <input type="text" name="auteur" required
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-            <div>
-                <label class="block mb-2 font-medium">ISBN</label>
-                <input type="text" name="isbn" required
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-
-            <div>
-                <label class="block mb-2 font-medium">Année de publication</label>
-                <input type="number" name="annee_publication" min="500" max="2026"
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-
-            <div>
-                <label class="block mb-2 font-medium">Nombre d'exemplaires</label>
-                <input type="number" name="nombre_exemplaires" min="1" value="1" required
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-
-            <div>
-                <label class="block mb-2 font-medium">Catégories</label>
-                <select name="categories[]" multiple required
-                    class="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none">
-                    <?php foreach ($categories as $cataloge) : ?>
-                        <option value="<?= htmlspecialchars($cataloge['id']) ?>">
-                            <?= htmlspecialchars($cataloge['libelle']) ?>
-                        </option>
-                    <?php endforeach ?>
-                </select>
-                <p class="text-sm text-gray-500 mt-2">
-                    Maintenez Ctrl pour sélectionner plusieurs catégories.
+                <h1 class="text-2xl sm:text-3xl font-bold text-slate-800">
+                    Ajouter un ouvrage
+                </h1>
+                <p class="text-slate-500 mt-2 text-sm">
+                    Remplissez les informations du nouvel ouvrage.
                 </p>
             </div>
 
-            <button type="submit"
-                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition">
-                Ajouter l'ouvrage
-            </button>
-            <?php if ($erreur !== ""): ?>
-                <p class="mt-4 p-3 rounded-lg text-sm font-medium text-center bg-red-100 text-red-700 border border-red-200">
-                    <?= htmlspecialchars($erreur) ?>
-                </p>
-            <?php elseif ($success !== ""): ?>
-                <p class="mt-4 p-3 rounded-lg text-sm font-medium text-center bg-green-100 text-green-700 border border-green-200">
-                    <?= htmlspecialchars($success) ?>
-                </p>
-            <?php endif; ?>
-        </form>
+            <a href="index.php"
+                class="text-sm font-medium text-slate-600 hover:text-blue-600 transition">
+                ← Retour
+            </a>
+        </header>
 
-    </div>
+        <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-8">
+
+            <div class="mb-6">
+                <h2 class="text-lg font-bold text-slate-800">
+                    Informations de l'ouvrage
+                </h2>
+                <p class="text-sm text-slate-500 mt-1">
+                    Les champs marqués (*) sont obligatoires.
+                </p>
+            </div>
+
+            <form action="" method="POST" class="space-y-5">
+
+                <div>
+                    <label for="titre" class="block text-sm font-medium text-slate-700 mb-2">
+                        Titre *
+                    </label>
+                    <input
+                        type="text"
+                        id="titre"
+                        name="titre"
+                        required
+                        placeholder="Ex : Introduction à PHP"
+                        class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <div>
+                    <label for="auteur" class="block text-sm font-medium text-slate-700 mb-2">
+                        Auteur *
+                    </label>
+                    <input
+                        type="text"
+                        id="auteur"
+                        name="auteur"
+                        required
+                        placeholder="Nom de l'auteur"
+                        class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <div>
+                    <label for="isbn" class="block text-sm font-medium text-slate-700 mb-2">
+                        ISBN *
+                    </label>
+                    <input
+                        type="text"
+                        id="isbn"
+                        name="isbn"
+                        required
+                        placeholder="Ex : 978-2-123456-78-9"
+                        class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+
+                    <div>
+                        <label for="annee_publication" class="block text-sm font-medium text-slate-700 mb-2">
+                            Année de publication
+                        </label>
+                        <input
+                            type="number"
+                            id="annee_publication"
+                            name="annee_publication"
+                            placeholder="Ex : 2024"
+                            class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+
+                    <div>
+                        <label for="nombre_exemplaires" class="block text-sm font-medium text-slate-700 mb-2">
+                            Nombre d'exemplaires *
+                        </label>
+                        <input
+                            type="number"
+                            id="nombre_exemplaires"
+                            name="nombre_exemplaires"
+                            min="1"
+                            required
+                            placeholder="Ex : 5"
+                            class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+
+                </div>
+
+                <div>
+                    <label for="categories" class="block text-sm font-medium text-slate-700 mb-2">
+                        Catégories *
+                    </label>
+
+                    <select
+                        id="categories"
+                        name="categories[]"
+                        multiple
+                        required
+                        class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition min-h-36">
+
+                    </select>
+                    <p class="text-xs text-slate-400 mt-2">
+                        Maintenez Ctrl pour sélectionner plusieurs catégories.
+                    </p>
+                </div>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-5 border-t border-slate-100">
+
+                    <a href="index.php"
+                        class="text-center px-5 py-3 rounded-xl border border-slate-300 text-slate-600 font-medium hover:bg-slate-50 transition">
+                        Annuler
+                    </a>
+                    <button
+                        type="submit"
+                        class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm transition">
+                        + Ajouter l'ouvrage
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+        <footer class="text-center text-xs text-slate-400 mt-8">
+            Médiathèque — Gestion du catalogue
+        </footer>
+
+    </main>
 
 </body>
-
 </html>
