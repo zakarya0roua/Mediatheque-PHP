@@ -120,7 +120,7 @@ $ouvrages = getAllOuvrages($pdo);
                                 <form action="supprimer-ouvrage.php" method="POST">
                                     <input type="hidden" name="id"
                                         value="<?= (int)$ouvrage['id'] ?>">
-                                    <button type="submit"
+                                    <button type="submit" onclick="return confirm('Êtes-vous sûr de vouloir supprimer cet ouvrage ?')"
                                         class="w-full bg-red-600 hover:bg-red-700 text-white px-3 py-2.5 rounded-lg text-sm font-medium transition">
                                         Supprimer
                                     </button>
